@@ -98,10 +98,23 @@ export function buildRowRange(sheetName) {
   return `${quoteSheetName(sheetName)}`;
 }
 
+export function buildRowSliceRange(sheetName, startRowNumber, endRowNumber = startRowNumber) {
+  return `${quoteSheetName(sheetName)}!${startRowNumber}:${endRowNumber}`;
+}
+
 export async function getSheetValues({ sheets, spreadsheetId, sheetName }) {
   const response = await sheets.spreadsheets.values.get({
     spreadsheetId,
     range: buildRowRange(sheetName)
+  });
+
+  return response.data.values ?? [];
+}
+
+export async function getRowSliceValues({ sheets, spreadsheetId, sheetName, startRowNumber, endRowNumber }) {
+  const response = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: buildRowSliceRange(sheetName, startRowNumber, endRowNumber)
   });
 
   return response.data.values ?? [];

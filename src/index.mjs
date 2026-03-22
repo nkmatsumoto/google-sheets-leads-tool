@@ -1,5 +1,6 @@
 import { createSheetsClient, resolveSheetName, resolveSpreadsheetId } from "./sheets-client.mjs";
 import { runAppendCsv } from "./commands/append-csv.mjs";
+import { runBackfillLeadIds } from "./commands/backfill-lead-ids.mjs";
 import { runListNew } from "./commands/list-new.mjs";
 import { runMarkStatus } from "./commands/mark-status.mjs";
 import { runUpdateFields } from "./commands/update-fields.mjs";
@@ -12,11 +13,13 @@ function printHelp() {
     "",
     "Commands:",
     "  list-new",
-    "  update-fields --row <n> --field key=value [--field key=value]",
-    "  mark-status --row <n> --status <value>",
+    "  update-fields (--lead-id <id> | --row <n>) --field key=value [--field key=value]",
+    "  mark-status (--lead-id <id> | --row <n>) --status <value>",
     "  append-csv --file <path>",
+    "  backfill-lead-ids",
     "",
     "Global options:",
+    "  --lead-id <id>",
     "  --spreadsheet-id <id>",
     "  --sheet <tab-name>",
     "  --debug",
@@ -70,6 +73,12 @@ function parseArgs(argv) {
 
     if (arg === "--status") {
       options.status = value;
+      index += 1;
+      continue;
+    }
+
+    if (arg === "--lead-id") {
+      options.leadId = value;
       index += 1;
       continue;
     }
@@ -134,6 +143,36 @@ function parseFieldAssignments(assignments) {
   return fields;
 }
 
+function normalizeDraftEmailValue(value) {
+  return String(value).replace(/\\r\\n/g, "\n").replace(/\\r/g, "\n").replace(/\\n/g, "\n");
+}
+
+function normalizeFields(fields) {
+  const normalizedFields = { ...fields };
+
+  if (Object.hasOwn(normalizedFields, "draft_email")) {
+    normalizedFields.draft_email = normalizeDraftEmailValue(normalizedFields.draft_email);
+  }
+
+  return normalizedFields;
+}
+
+function resolveTarget({ row, leadId }) {
+  if (leadId) {
+    return {
+      leadId
+    };
+  }
+
+  if (row) {
+    return {
+      rowNumber: parseRowNumber(row)
+    };
+  }
+
+  throw new Error("Either --lead-id or --row is required.");
+}
+
 async function main() {
   const { command, options } = parseArgs(process.argv.slice(2));
 
@@ -157,17 +196,17 @@ async function main() {
   if (command === "list-new") {
     result = await runListNew({ sheets, spreadsheetId, sheetName });
   } else if (command === "update-fields") {
-    const rowNumber = parseRowNumber(options.row);
-    const fields = parseFieldAssignments(options.fields);
-    result = await runUpdateFields({ sheets, spreadsheetId, sheetName, rowNumber, fields });
+    const target = resolveTarget({ row: options.row, leadId: options.leadId });
+    const fields = normalizeFields(parseFieldAssignments(options.fields));
+    result = await runUpdateFields({ sheets, spreadsheetId, sheetName, fields, logger, ...target });
   } else if (command === "mark-status") {
-    const rowNumber = parseRowNumber(options.row);
+    const target = resolveTarget({ row: options.row, leadId: options.leadId });
     const status = String(options.status ?? "");
     if (!status.trim()) {
       throw new Error("A non-empty --status value is required.");
     }
 
-    result = await runMarkStatus({ sheets, spreadsheetId, sheetName, rowNumber, status });
+    result = await runMarkStatus({ sheets, spreadsheetId, sheetName, status, logger, ...target });
   } else if (command === "append-csv") {
     if (!options.file) {
       throw new Error("A --file path is required.");
@@ -180,6 +219,8 @@ async function main() {
       filePath: options.file,
       logger
     });
+  } else if (command === "backfill-lead-ids") {
+    result = await runBackfillLeadIds({ sheets, spreadsheetId, sheetName });
   } else {
     throw new Error(`Unknown command: ${command}`);
   }

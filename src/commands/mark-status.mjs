@@ -1,12 +1,14 @@
 import { runUpdateFields } from "./update-fields.mjs";
 
-export async function runMarkStatus({ sheets, spreadsheetId, sheetName, rowNumber, status }) {
+export async function runMarkStatus({ sheets, spreadsheetId, sheetName, rowNumber, leadId, status, logger }) {
   const result = await runUpdateFields({
     sheets,
     spreadsheetId,
     sheetName,
     rowNumber,
-    fields: { status }
+    leadId,
+    fields: { status },
+    logger
   });
 
   return {
@@ -14,6 +16,8 @@ export async function runMarkStatus({ sheets, spreadsheetId, sheetName, rowNumbe
     spreadsheet_id: result.spreadsheet_id,
     sheet: result.sheet,
     row_number: result.row_number,
-    status
+    lead_id: result.lead_id,
+    status,
+    normalized_fields: result.normalized_fields
   };
 }
