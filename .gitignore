@@ -1,4 +1,12 @@
 node_modules/
 .env
 credentials/
-*.json
+*.env
+
+# macOS / editor
+.DS_Store
+.vscode/
+
+# explicitly ignore sensitive JSON only
+google-sheets.json
+*credentials*.json
